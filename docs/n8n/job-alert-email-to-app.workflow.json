@@ -1,0 +1,102 @@
+{
+  "name": "Job Alert Email To AI Job Platform",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "simple": false,
+        "filters": {
+          "q": "from:(linkedin OR indeed OR stepstone OR xing) newer_than:7d"
+        },
+        "options": {}
+      },
+      "id": "gmail-trigger",
+      "name": "Gmail Job Alerts",
+      "type": "n8n-nodes-base.gmailTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        260,
+        280
+      ],
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "REPLACE_WITH_YOUR_GMAIL_CREDENTIAL_ID",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = [];\n\nconst allowedDomains = [\"linkedin.\", \"indeed.\", \"stepstone.\", \"xing.\", \"glassdoor.\"];\nconst blockedMarkers = [\n  \"unsubscribe\",\n  \"privacy\",\n  \"preferences\",\n  \"settings\",\n  \"imgping\",\n  \"pixel\",\n  \"tracking\",\n  \"email/open\",\n  \"open?\"\n];\nconst jobPathMarkers = [\n  \"/jobs/view\",\n  \"/comm/jobs/view\",\n  \"/viewjob\",\n  \"/rc/clk\",\n  \"/stellenangebote\",\n  \"/job/\",\n  \"/jobs/\",\n  \"/stellen/\",\n  \"/karriere/\",\n  \"/career/\",\n  \"/careers/\"\n];\n\nfunction textOf(value) {\n  if (!value) return \"\";\n  if (typeof value === \"string\") return value;\n  return JSON.stringify(value);\n}\n\nfunction decodeBase64Url(value) {\n  try {\n    const normalized = value.replace(/-/g, \"+\").replace(/_/g, \"/\");\n    return Buffer.from(normalized, \"base64\").toString(\"utf8\");\n  } catch {\n    return \"\";\n  }\n}\n\nfunction stripHtml(input) {\n  return textOf(input)\n    .replace(/<style[\\s\\S]*?<\\/style>/gi, \" \")\n    .replace(/<script[\\s\\S]*?<\\/script>/gi, \" \")\n    .replace(/<[^>]+>/g, \" \")\n    .replace(/&nbsp;/g, \" \")\n    .replace(/&amp;/g, \"&\")\n    .replace(/&#39;/g, \"'\")\n    .replace(/&quot;/g, \"\\\"\")\n    .replace(/\\s+/g, \" \")\n    .trim();\n}\n\nfunction normalizeUrl(input) {\n  let value = textOf(input).replace(/&amp;/g, \"&\").trim().replace(/[).,;\\]]+$/g, \"\");\n  for (let i = 0; i < 3; i++) {\n    try {\n      const decoded = decodeURIComponent(value);\n      if (decoded === value) break;\n      value = decoded;\n    } catch {\n      break;\n    }\n  }\n  return value;\n}\n\nfunction unwrapRedirect(input) {\n  const value = normalizeUrl(input);\n  try {\n    const url = new URL(value);\n    for (const key of [\"url\", \"u\", \"target\", \"redirect\", \"redirect_url\", \"destination\", \"to\", \"continue\", \"adurl\", \"q\"]) {\n      const candidate = url.searchParams.get(key);\n      if (candidate && /^https?:\\/\\//i.test(candidate)) return unwrapRedirect(candidate);\n    }\n    if (url.hostname.includes(\"indeed.\") && url.searchParams.get(\"jk\")) {\n      return `${url.protocol}//${url.hostname.replace(\"subscriptions.\", \"www.\")}/viewjob?jk=${url.searchParams.get(\"jk\")}`;\n    }\n  } catch {\n    return value;\n  }\n  return value;\n}\n\nfunction scoreUrl(input) {\n  const value = unwrapRedirect(input);\n  let url;\n  try {\n    url = new URL(value);\n  } catch {\n    return -100;\n  }\n\n  const lower = value.toLowerCase();\n  const host = url.hostname.toLowerCase();\n  const path = url.pathname.toLowerCase();\n  let score = 10;\n\n  if (!allowedDomains.some((domain) => host.includes(domain))) score -= 100;\n  if (blockedMarkers.some((marker) => lower.includes(marker))) score -= 80;\n  if (host.startsWith(\"subscriptions.\") || host.startsWith(\"email.\")) score -= 40;\n  if ([\".png\", \".jpg\", \".jpeg\", \".gif\", \".webp\", \".svg\"].some((ext) => path.endsWith(ext))) score -= 80;\n  if (jobPathMarkers.some((marker) => path.includes(marker))) score += 70;\n  if (host.includes(\"linkedin.\") && (path.includes(\"/jobs/\") || lower.includes(\"currentjobid=\"))) score += 50;\n  if (host.includes(\"indeed.\") && (path.includes(\"viewjob\") || lower.includes(\"jk=\"))) score += 50;\n  if (host.includes(\"stepstone.\") && (path.includes(\"job\") || path.includes(\"stellen\"))) score += 50;\n  if (host.includes(\"xing.\") && path.includes(\"jobs\")) score += 50;\n  if (host.includes(\"glassdoor.\") && path.includes(\"job\")) score += 50;\n  if (value.length > 900) score -= 10;\n\n  return score;\n}\n\nfunction extractAnchors(html) {\n  const anchors = [];\n  const regex = /<a\\b[^>]*href=[\"']([^\"']+)[\"'][^>]*>([\\s\\S]*?)<\\/a>/gi;\n  let match;\n  while ((match = regex.exec(textOf(html))) !== null) {\n    anchors.push({\n      url: unwrapRedirect(match[1]),\n      label: stripHtml(match[2])\n    });\n  }\n  return anchors;\n}\n\nfunction extractPlainLinks(input) {\n  const matches = textOf(input).match(/https?:\\/\\/[^\\s\"'<>]+/g) || [];\n  return matches.map((url) => ({ url: unwrapRedirect(url), label: \"\" }));\n}\n\nfunction cleanTitle(value) {\n  return stripHtml(value)\n    .replace(/job alert|jobs?|stellenangebote?|recommended|new|neu|apply now|view job/gi, \" \")\n    .replace(/\\s+/g, \" \")\n    .replace(/^[-:| ]+|[-:| ]+$/g, \"\")\n    .slice(0, 180);\n}\n\nfunction titleFrom(link, subject) {\n  const label = cleanTitle(link.label);\n  if (label.length >= 8 && !/^(apply|bewerben|view|anzeigen|mehr|details)$/i.test(label)) return label;\n  return cleanTitle(subject) || \"Job alert\";\n}\n\nfunction inferCompany(from) {\n  const lower = from.toLowerCase();\n  if (lower.includes(\"linkedin\")) return \"LinkedIn alert\";\n  if (lower.includes(\"indeed\")) return \"Indeed alert\";\n  if (lower.includes(\"stepstone\")) return \"StepStone alert\";\n  if (lower.includes(\"xing\")) return \"XING alert\";\n  if (lower.includes(\"glassdoor\")) return \"Glassdoor alert\";\n  return \"Email job alert\";\n}\n\nfunction inferLocation(text) {\n  const locations = [\"München\", \"Munich\", \"Nürnberg\", \"Nuremberg\", \"Erlangen\", \"Augsburg\", \"Regensburg\", \"Bavaria\", \"Bayern\"];\n  const lower = text.toLowerCase();\n  return locations.find((location) => lower.includes(location.toLowerCase())) || \"Bavaria\";\n}\n\nfor (const item of $input.all()) {\n  const json = item.json;\n  const subject = textOf(json.subject || json.Subject || \"Job alert\");\n  const from = textOf(json.from || json.From || \"Job alert\");\n  const htmlBody = textOf(json.html || json.textHtml || json.body?.html || \"\");\n  const encodedBody = textOf(json.payload?.body?.data || \"\");\n  const decodedBody = encodedBody ? decodeBase64Url(encodedBody) : \"\";\n  const html = [htmlBody, decodedBody, textOf(json.body)].join(\"\\n\");\n  const text = stripHtml(json.text || json.textPlain || json.body?.text || html || JSON.stringify(json));\n\n  const allLinks = [...extractAnchors(html), ...extractPlainLinks(`${html}\\n${text}`)]\n    .map((link) => ({ ...link, url: unwrapRedirect(link.url), score: scoreUrl(link.url) }))\n    .filter((link) => link.score > 0)\n    .sort((a, b) => b.score - a.score);\n\n  const deduped = [];\n  const seen = new Set();\n  for (const link of allLinks) {\n    if (seen.has(link.url)) continue;\n    seen.add(link.url);\n    deduped.push(link);\n  }\n\n  const bestLinks = deduped.slice(0, 5);\n  const candidateUrls = deduped.slice(0, 12).map((link) => link.url);\n\n  for (let index = 0; index < bestLinks.length; index++) {\n    const link = bestLinks[index];\n    const title = titleFrom(link, subject);\n    items.push({\n      json: {\n        source: \"n8n_email_alert\",\n        title: bestLinks.length > 1 ? `${title} #${index + 1}` : title,\n        company: inferCompany(from),\n        location: inferLocation(`${subject}\\n${text}`),\n        apply_url: link.url,\n        candidate_urls: candidateUrls,\n        description: `${subject}\\n\\nFrom: ${from}\\n\\n${text}`.slice(0, 8000)\n      }\n    });\n  }\n}\n\nreturn items;\n"
+      },
+      "id": "extract-job-alerts",
+      "name": "Extract Job Alerts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:8000/api/v1/inbound/jobs",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Inbound-Token",
+              "value": "REPLACE_WITH_BACKEND_INBOUND_IMPORT_TOKEN"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "id": "send-to-job-platform",
+      "name": "Send To Job Platform",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        280
+      ]
+    }
+  ],
+  "connections": {
+    "Gmail Job Alerts": {
+      "main": [
+        [
+          {
+            "node": "Extract Job Alerts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Job Alerts": {
+      "main": [
+        [
+          {
+            "node": "Send To Job Platform",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
