@@ -14,6 +14,53 @@ The system is split into three independent but connected workflows:
 | Mail to Pinecone | `mail to pinecone.json` | Document ingestion pipeline that loads a Google Docs document into Pinecone using OpenAI embeddings. |
 | Send Mail Pinecone | `send mail pinecone.json` | Execution workflow that receives structured input and sends email through Gmail. |
 
+## What The Entire Workflow Does
+
+This project works as a document-aware email assistant. It takes information stored in a Google Docs document, turns that information into searchable vector embeddings, lets a user ask questions through a chat interface, and can trigger a separate email workflow when the user asks it to send a message.
+
+The complete flow is:
+
+1. A Google Docs document contains useful information, such as names, email addresses, notes, or contact context.
+2. The `mail to pinecone` workflow loads that document.
+3. The document is split into smaller text chunks.
+4. OpenAI embeddings convert those chunks into vector representations.
+5. Pinecone stores the vectors so they can be searched semantically.
+6. A user opens the n8n chat interface and asks a question or gives an instruction.
+7. The `mail agent pinecone` workflow receives the message.
+8. The AI Agent decides whether the user is asking for information or asking for an action.
+9. If the user asks a question, the agent searches Pinecone and answers from the document context.
+10. If the user asks to send an email, the agent calls the `send mail pinecone` workflow.
+11. The `send mail pinecone` workflow prepares the email content and sends it through Gmail.
+
+In simple terms: the system turns a document into an AI-accessible knowledge base, then lets an AI assistant use that knowledge to answer questions or perform a controlled email action.
+
+## End-to-End Example
+
+Example source document:
+
+```text
+John Smith - john@example.com - Interested in the n8n automation course.
+Maya Patel - maya@example.com - Asked for a follow-up about AI workflow setup.
+```
+
+Example user request:
+
+```text
+Write a polite follow-up email to Maya about the AI workflow setup and send it.
+```
+
+What happens inside the system:
+
+1. The agent receives the request through the chat trigger.
+2. It searches Pinecone for information about Maya.
+3. Pinecone returns the relevant document chunk with Maya's email and context.
+4. The AI Agent identifies that this is not only a question, but an email-sending task.
+5. The agent calls the `send mail pinecone` workflow as a tool.
+6. The execution workflow generates a subject and message.
+7. Gmail sends the email.
+
+This shows the main purpose of the project: combining retrieval, reasoning, and action in one modular AI automation system.
+
 ## 1. Mail Agent Pinecone
 
 ![Mail Agent Pinecone](docs/images/mail-agent-pinecone.png)
@@ -255,19 +302,91 @@ After importing:
 5. Confirm that the `mail agent pinecone` workflow tool points to the imported `send mail pinecone` workflow.
 6. Run `mail to pinecone` once to populate Pinecone before testing the chat agent.
 
-## Example Use Cases
+## Use Case Examples
+
+### Use Case 1: Find A Contact From Internal Notes
+
+User prompt:
 
 ```text
 What is the email address for John?
 ```
 
-The agent searches Pinecone and answers using the indexed document.
+System behavior:
+
+- The chat workflow receives the question.
+- The AI Agent searches Pinecone.
+- Pinecone returns the document chunk containing John's contact information.
+- The assistant answers with the relevant email address.
+
+Value:
+
+- Reduces manual searching through documents.
+- Gives quick access to information stored in internal notes.
+- Demonstrates document-grounded question answering.
+
+### Use Case 2: Send A Follow-Up Email Using Retrieved Context
+
+User prompt:
 
 ```text
 Write a polite follow-up email to John and send it.
 ```
 
-The agent retrieves the relevant email address, prepares the message, and calls the email execution workflow.
+System behavior:
+
+- The AI Agent identifies the request as an action.
+- It searches Pinecone for John's email address or context.
+- It calls the `send mail pinecone` workflow.
+- The email workflow prepares the subject and message.
+- Gmail sends the email.
+
+Value:
+
+- Combines retrieval with real workflow execution.
+- Reduces repetitive email drafting.
+- Keeps email sending isolated in a separate execution workflow.
+
+### Use Case 3: Ask A Question Before Taking Action
+
+User prompt:
+
+```text
+What do we know about Maya, and should I send a follow-up?
+```
+
+System behavior:
+
+- The agent searches Pinecone for Maya.
+- It summarizes the available context.
+- It can suggest a follow-up message, but the sending action can remain separate and explicit.
+
+Value:
+
+- Supports human-in-the-loop decision making.
+- Helps review context before sending communication.
+- Reduces the chance of sending an email based on incomplete information.
+
+### Use Case 4: Update The Knowledge Base
+
+User action:
+
+```text
+Add new contact notes to the Google Docs source and rerun the ingestion workflow.
+```
+
+System behavior:
+
+- The `mail to pinecone` workflow fetches the updated document.
+- It splits the new content into chunks.
+- OpenAI embeddings are generated.
+- Pinecone is updated with the searchable document content.
+
+Value:
+
+- Keeps the AI assistant aligned with updated source material.
+- Separates knowledge updates from live chat interactions.
+- Makes the system easier to maintain.
 
 ## Skills Demonstrated
 
