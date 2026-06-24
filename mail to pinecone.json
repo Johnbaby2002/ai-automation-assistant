@@ -27,8 +27,8 @@
       "name": "Get a document",
       "credentials": {
         "googleDocsOAuth2Api": {
-          "id": "GieFouqxo5g5HVKm",
-          "name": "Google Docs account"
+          "id": "REPLACE_WITH_N8N_CREDENTIAL_ID",
+          "name": "Google Docs credential"
         }
       }
     },
@@ -55,8 +55,8 @@
       "name": "Pinecone Vector Store",
       "credentials": {
         "pineconeApi": {
-          "id": "1joLFzchY51veEMH",
-          "name": "PineconeApi account"
+          "id": "REPLACE_WITH_N8N_CREDENTIAL_ID",
+          "name": "Pinecone credential"
         }
       }
     },
@@ -74,8 +74,8 @@
       "name": "Embeddings OpenAI",
       "credentials": {
         "openAiApi": {
-          "id": "YW2pivIEki4OfIAx",
-          "name": "OpenAi account"
+          "id": "REPLACE_WITH_N8N_CREDENTIAL_ID",
+          "name": "OpenAI credential"
         }
       }
     },
@@ -173,8 +173,7 @@
   },
   "versionId": "689ef9a1-2694-484e-bd3b-57d8324e9a3b",
   "meta": {
-    "templateCredsSetupCompleted": true,
-    "instanceId": "83539719ee2a09e0d94d2cadadf9420469cafe07e3a2282efad782e4d9377a28"
+    "templateCredsSetupCompleted": false
   },
   "id": "mpEXHPYUsxzvZhTc",
   "tags": []

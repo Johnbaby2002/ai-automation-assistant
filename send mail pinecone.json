@@ -51,14 +51,14 @@
       "name": "OpenAI Chat Model",
       "credentials": {
         "openAiApi": {
-          "id": "YW2pivIEki4OfIAx",
-          "name": "OpenAi account"
+          "id": "REPLACE_WITH_N8N_CREDENTIAL_ID",
+          "name": "OpenAI credential"
         }
       }
     },
     {
       "parameters": {
-        "sendTo": "johnnayathodan@gmail.com",
+        "sendTo": "={{ /* n8n public export placeholder */ ('To', 'recipient@example.com', 'string') }}",
         "subject": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Subject', ``, 'string') }}",
         "message": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Message', ``, 'string') }}",
         "options": {}
@@ -74,8 +74,8 @@
       "webhookId": "e210332c-63bc-400e-8aef-b8bfae6acec5",
       "credentials": {
         "gmailOAuth2": {
-          "id": "Ryu1rgPn1PHmdmgc",
-          "name": "Gmail account"
+          "id": "REPLACE_WITH_N8N_CREDENTIAL_ID",
+          "name": "Gmail credential"
         }
       }
     }
@@ -130,8 +130,7 @@
   },
   "versionId": "1fa18830-7ca6-4bf4-a40f-e05294474713",
   "meta": {
-    "templateCredsSetupCompleted": true,
-    "instanceId": "83539719ee2a09e0d94d2cadadf9420469cafe07e3a2282efad782e4d9377a28"
+    "templateCredsSetupCompleted": false
   },
   "id": "76zN9vZ9cjRxcTR5",
   "tags": []

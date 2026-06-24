@@ -1,150 +1,305 @@
-# AI Automation Assistant (n8n · Pinecone · OpenAI · Gmail)
+# AI Automation Assistant
 
-This project demonstrates an AI-driven automation system built with **n8n** that combines conversational AI, document-grounded retrieval (RAG), and real operational actions such as email sending.
+An n8n-based AI automation system that combines OpenAI agents, Pinecone vector search, Google Docs ingestion, and Gmail execution workflows.
 
-The system is intentionally designed as **three separate workflows**, each with a single responsibility, to clearly separate AI reasoning from deterministic execution.
+This project demonstrates how an AI assistant can move beyond simple chat responses and become an operational system: it can retrieve information from an internal knowledge source, reason over a user request, and call a separate workflow to perform an action such as sending an email.
 
----
+## Workflow Showcase
 
-## Problem
+The system is split into three independent but connected workflows:
 
-In many organizations, important information (e.g. contact details, internal notes, feedback) lives inside documents, while actions such as email communication are handled manually.
+| Workflow | File | Responsibility |
+| --- | --- | --- |
+| Mail Agent Pinecone | `mail agent pinecone.json` | Main conversational AI layer that answers questions and decides when to call the email-sending workflow. |
+| Mail to Pinecone | `mail to pinecone.json` | Document ingestion pipeline that loads a Google Docs document into Pinecone using OpenAI embeddings. |
+| Send Mail Pinecone | `send mail pinecone.json` | Execution workflow that receives structured input and sends email through Gmail. |
 
-Traditional chatbots:
-- cannot safely access internal documents,
-- cannot reliably trigger business actions,
-- mix probabilistic AI reasoning with deterministic operations.
+## 1. Mail Agent Pinecone
 
-This leads to inefficiency, errors, and poor scalability.
+![Mail Agent Pinecone](docs/images/mail-agent-pinecone.png)
 
----
+### Objective
 
-## Solution
+Create a chat-based AI assistant that can answer questions from a Pinecone vector store and call a separate workflow when the user asks it to send an email.
 
-This project introduces an **AI Automation Assistant** that:
-- understands natural-language requests,
-- retrieves factual information from internal documents using **Retrieval-Augmented Generation (RAG)**,
-- and triggers controlled, deterministic workflows (e.g. sending emails).
+### What It Does
 
-To ensure safety and maintainability, the solution is split into **three decoupled workflows**.
+- Receives a chat message through the n8n chat trigger.
+- Uses an OpenAI-powered AI Agent to interpret the request.
+- Retrieves relevant information from Pinecone through a vector-store tool.
+- Uses OpenAI embeddings to search document chunks semantically.
+- Calls the `send mail pinecone` workflow as a tool when an email action is needed.
+- Keeps reasoning and action execution separated.
 
----
+### How It Was Built
 
-## Architecture Overview
+The workflow begins with the n8n chat trigger, which creates a simple interface for testing user requests. The incoming chat message is passed to an AI Agent connected to an OpenAI Chat Model.
 
-### 1️⃣ Document Ingestion Workflow  
-**(`mail to pinecone`)**
+The agent has two major tools:
 
-**Responsibility:**  
-Prepare internal documents for semantic search.
+- A vector-store question-answering tool connected to Pinecone.
+- A workflow tool that calls the `send mail pinecone` workflow.
 
-**What it does:**
-- Fetches a Google Docs document containing names and email addresses
-- Splits the document into small text chunks
-- Generates OpenAI embeddings
-- Stores vectors in a Pinecone index (`docs-mail` namespace)
+The Pinecone tool allows the agent to answer questions using document-grounded retrieval instead of relying only on model memory. The workflow tool allows the agent to trigger a controlled email-sending process without directly mixing retrieval logic and Gmail execution in the same workflow.
 
-**Why it exists:**  
-Keeps data ingestion and indexing separate from runtime AI logic.
+This design demonstrates a practical agentic pattern: the AI layer reasons about intent, retrieves relevant knowledge, and delegates sensitive actions to a dedicated execution workflow.
 
----
+### Main Nodes
 
-### 2️⃣ AI Reasoning & Interaction Workflow  
-**(`mail agent pinecone`)**
+- When chat message received
+- AI Agent
+- OpenAI Chat Model
+- Answer questions with a vector store
+- Pinecone Vector Store
+- Embeddings OpenAI
+- OpenAI Chat Model1
+- Call `send mail pinecone`
 
-**Responsibility:**  
-Act as the conversational AI layer.
+### Technical Concepts Demonstrated
 
-**What it does:**
-- Receives chat messages inside n8n
-- Uses an AI Agent powered by OpenAI
-- Retrieves relevant information from Pinecone via RAG
-- Decides whether the request is:
-  - informational (answer a question), or
-  - actionable (send an email)
+- Agentic workflow design
+- Retrieval-Augmented Generation (RAG)
+- Pinecone vector search
+- OpenAI chat models
+- OpenAI embeddings
+- Tool calling
+- Workflow-as-tool orchestration
+- Separation of reasoning and execution
 
-**Key design choice:**  
-The AI Agent **never sends emails directly**.  
-Instead, it calls a dedicated execution workflow as a tool.
+## 2. Mail to Pinecone
 
----
+![Mail to Pinecone](docs/images/mail-to-pinecone.png)
 
-### 3️⃣ Execution Workflow  
-**(`send mail pinecone`)**
+### Objective
 
-**Responsibility:**  
-Perform deterministic business actions.
+Create a document ingestion pipeline that converts a Google Docs document into searchable vector embeddings stored in Pinecone.
 
-**What it does:**
-- Receives structured input from the AI Agent
-- Uses OpenAI to finalize subject and message text
-- Sends an email via Gmail API
+### What It Does
 
-**Why it is separate:**  
-Email sending is deterministic and sensitive.  
-Separating it from AI reasoning improves:
-- safety,
-- debuggability,
-- and control.
+- Manually starts the ingestion workflow.
+- Fetches a Google Docs document.
+- Loads the document text through a default data loader.
+- Splits the document into smaller chunks using a recursive character text splitter.
+- Generates embeddings with OpenAI.
+- Inserts the embedded chunks into Pinecone.
 
----
+### How It Was Built
 
-## Why Three Workflows?
+The workflow starts with a manual trigger so the ingestion process can be run intentionally when the source document changes. A Google Docs node retrieves the document content.
 
-Splitting the system into three workflows enforces **separation of concerns**:
+The document is then passed into a default data loader and split with a recursive character text splitter. This chunking step is important because vector databases work best when long documents are broken into focused, semantically meaningful pieces.
 
-| Layer        | Purpose                         |
-|-------------|----------------------------------|
-| Ingestion   | Prepare and index data           |
-| Reasoning   | Interpret intent & retrieve data |
-| Execution   | Perform real-world actions       |
+OpenAI embeddings convert each text chunk into a vector representation. The Pinecone Vector Store node stores those vectors in the configured Pinecone index. Once the document is indexed, the main mail agent can query it through semantic search.
 
-This prevents:
-- AI hallucinations from triggering actions
-- tight coupling between data, logic, and execution
-- fragile monolithic workflows
+This workflow separates knowledge preparation from runtime conversation. That makes the system easier to debug and avoids re-indexing documents every time a user sends a chat message.
 
-This pattern mirrors how production AI systems are built.
+### Main Nodes
 
----
+- When clicking `Execute workflow`
+- Get a document
+- Pinecone Vector Store
+- Embeddings OpenAI
+- Default Data Loader
+- Recursive Character Text Splitter
 
-## Technologies Used
+### Technical Concepts Demonstrated
 
-- **n8n** – workflow orchestration  
-- **OpenAI** – LLMs and embeddings  
-- **Pinecone** – vector database for RAG  
-- **Google Docs API** – document source  
-- **Gmail API** – email automation  
+- Document ingestion
+- Google Docs API integration
+- Text chunking
+- Recursive character splitting
+- OpenAI embeddings
+- Pinecone vector indexing
+- RAG data preparation
+- Separation of ingestion and runtime inference
 
----
+## 3. Send Mail Pinecone
 
-## Example Interactions
+![Send Mail Pinecone](docs/images/send-mail-pinecone.png)
 
-What is the email of John?
+### Objective
 
-→ AI retrieves the correct address from Pinecone.
+Create a dedicated execution workflow that sends email through Gmail when called by the main AI agent.
 
+### What It Does
 
+- Receives a request from another workflow.
+- Uses an AI Agent to prepare or refine the email request.
+- Uses an OpenAI Chat Model for message generation.
+- Sends the final email through Gmail.
 
-Please review this message and send it to John.
+### How It Was Built
 
-→ AI improves the text and triggers the email execution workflow.
+This workflow starts with the "When Executed by Another Workflow" trigger. That makes it callable from the main mail agent as a tool.
 
----
+The input from the parent workflow is passed into an AI Agent. The agent uses an OpenAI Chat Model to interpret the request and prepare the email content. The Gmail tool then sends the message.
 
-## Notes
+Keeping this workflow separate is an important design choice. Sending email is an external action, so it should be isolated from the main reasoning workflow. This makes the system easier to test, debug, and control.
 
-- Credentials and API keys are intentionally excluded from this repository.
-- Email sending requires OAuth configuration and is environment-specific.
-- The repository focuses on **system design and workflow architecture**, not deployment secrets.
+### Main Nodes
 
----
+- When Executed by Another Workflow
+- AI Agent
+- OpenAI Chat Model
+- Send a message in Gmail
 
-## Key Takeaway
+### Technical Concepts Demonstrated
 
-This project demonstrates how AI can be safely integrated into real business processes by combining:
-- Retrieval-Augmented Generation,
-- tool-based AI agents,
-- and modular workflow orchestration.
+- Workflow-to-workflow execution
+- Tool-based action delegation
+- Gmail API integration
+- AI-assisted message composition
+- Deterministic execution layer
+- Safer separation of action logic
 
-It goes beyond chatbots and shows **AI as an operational system**.
+## System Architecture
+
+```text
+Google Docs knowledge source
+      |
+      v
+Mail to Pinecone ingestion workflow
+      |
+      v
+OpenAI embeddings
+      |
+      v
+Pinecone vector store
+      |
+      v
+Mail Agent Pinecone workflow
+      |
+      |-- answers questions using vector search
+      |
+      |-- calls Send Mail Pinecone when email action is needed
+              |
+              v
+          Gmail API
+```
+
+## Why The System Uses Three Workflows
+
+The assistant is intentionally split into three workflows to keep responsibilities clear.
+
+| Layer | Workflow | Purpose |
+| --- | --- | --- |
+| Ingestion | `mail to pinecone` | Prepares and indexes source documents. |
+| Reasoning | `mail agent pinecone` | Interprets user intent and retrieves relevant knowledge. |
+| Execution | `send mail pinecone` | Performs the external action of sending email. |
+
+This separation improves:
+
+- Maintainability
+- Debuggability
+- Safety around email sending
+- Reusability of the Pinecone knowledge base
+- Reusability of the send-email workflow
+- Clear boundaries between AI reasoning and deterministic actions
+
+## Technical Implementation Notes
+
+### Retrieval-Augmented Generation
+
+The system uses Pinecone as the vector database and OpenAI embeddings to represent document chunks semantically. The main agent can query the vector store to answer questions grounded in the ingested Google Docs content.
+
+### Tool Calling
+
+The main AI Agent has access to tools. One tool answers questions with the vector store. Another tool calls the email execution workflow. This lets the agent choose between answering a question and performing an action.
+
+### Workflow Orchestration
+
+n8n coordinates the entire system. Each workflow has a clear boundary:
+
+- Data ingestion is manual and controlled.
+- Chat interaction is handled by the main agent.
+- Email sending is delegated to a callable sub-workflow.
+
+### Email Execution
+
+The Gmail action is kept in a separate workflow because sending an email is a real-world side effect. This makes the automation easier to review and safer to extend.
+
+### Credentials
+
+Credentials are managed inside n8n and are not included in this repository. The JSON exports contain workflow structure only and require credentials to be reconnected after import.
+
+## Required Services
+
+| Service | Purpose |
+| --- | --- |
+| n8n | Workflow orchestration and AI agent wiring |
+| OpenAI | Chat model reasoning and embeddings |
+| Pinecone | Vector database for semantic search |
+| Google Docs API | Source document retrieval |
+| Gmail API | Email sending |
+
+## Import Instructions
+
+Import the workflows into n8n:
+
+```text
+n8n UI -> Workflows -> Import from File
+```
+
+Recommended import order:
+
+1. `mail to pinecone.json`
+2. `send mail pinecone.json`
+3. `mail agent pinecone.json`
+
+After importing:
+
+1. Reconnect OpenAI credentials.
+2. Reconnect Pinecone credentials.
+3. Reconnect Google Docs credentials.
+4. Reconnect Gmail credentials.
+5. Confirm that the `mail agent pinecone` workflow tool points to the imported `send mail pinecone` workflow.
+6. Run `mail to pinecone` once to populate Pinecone before testing the chat agent.
+
+## Example Use Cases
+
+```text
+What is the email address for John?
+```
+
+The agent searches Pinecone and answers using the indexed document.
+
+```text
+Write a polite follow-up email to John and send it.
+```
+
+The agent retrieves the relevant email address, prepares the message, and calls the email execution workflow.
+
+## Skills Demonstrated
+
+- AI Agents
+- Retrieval-Augmented Generation
+- OpenAI Chat Models
+- OpenAI Embeddings
+- Pinecone Vector Search
+- n8n Workflow Automation
+- Tool Calling
+- Workflow-as-Tool Design
+- Gmail API Automation
+- Google Docs API Integration
+- Modular System Architecture
+- Separation of Reasoning and Execution
+
+## Security Notes
+
+- API keys and OAuth credentials are not stored in this repository.
+- Gmail sending should be tested with a safe account before use with real contacts.
+- The email execution workflow should be reviewed before publishing or enabling automatic sends.
+- The Pinecone index should not contain sensitive data unless the deployment is configured appropriately.
+- Workflow tools should be named clearly so the AI Agent calls the correct action.
+
+## Project Status
+
+This repository contains the exported workflow definitions and screenshots for a working n8n AI automation assistant architecture. It demonstrates how an AI agent can use RAG for document-grounded answers and call a separate workflow to perform a controlled business action.
+
+Future improvements:
+
+- Add a sample anonymized source document.
+- Add example input/output test cases.
+- Add deployment notes for self-hosted n8n.
+- Add guardrails before sending email automatically.
+- Add structured input validation for the email execution workflow.

@@ -36,8 +36,8 @@
       "name": "OpenAI Chat Model",
       "credentials": {
         "openAiApi": {
-          "id": "YW2pivIEki4OfIAx",
-          "name": "OpenAi account"
+          "id": "REPLACE_WITH_N8N_CREDENTIAL_ID",
+          "name": "OpenAI credential"
         }
       }
     },
@@ -91,8 +91,8 @@
       "name": "Pinecone Vector Store",
       "credentials": {
         "pineconeApi": {
-          "id": "1joLFzchY51veEMH",
-          "name": "PineconeApi account"
+          "id": "REPLACE_WITH_N8N_CREDENTIAL_ID",
+          "name": "Pinecone credential"
         }
       }
     },
@@ -110,8 +110,8 @@
       "name": "Embeddings OpenAI",
       "credentials": {
         "openAiApi": {
-          "id": "YW2pivIEki4OfIAx",
-          "name": "OpenAi account"
+          "id": "REPLACE_WITH_N8N_CREDENTIAL_ID",
+          "name": "OpenAI credential"
         }
       }
     },
@@ -136,8 +136,8 @@
       "name": "OpenAI Chat Model1",
       "credentials": {
         "openAiApi": {
-          "id": "YW2pivIEki4OfIAx",
-          "name": "OpenAi account"
+          "id": "REPLACE_WITH_N8N_CREDENTIAL_ID",
+          "name": "OpenAI credential"
         }
       }
     },
@@ -256,8 +256,7 @@
   },
   "versionId": "cf01786f-b932-4a0a-9788-b22c9fa843e8",
   "meta": {
-    "templateCredsSetupCompleted": true,
-    "instanceId": "83539719ee2a09e0d94d2cadadf9420469cafe07e3a2282efad782e4d9377a28"
+    "templateCredsSetupCompleted": false
   },
   "id": "6uqMpm6P3O5jeYfq",
   "tags": []
